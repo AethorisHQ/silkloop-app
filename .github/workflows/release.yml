@@ -1,3 +1,10 @@
+# Proposition pour .github/workflows/release.yml du dépôt public GalaxiaC2S4/silkloop-app (à recopier par le CTO).
+# Changements par rapport à la version 1.4.0 :
+#  - Mac : DMG universel (Intel + Apple Silicon), signé « ad hoc » (identity "-" dans package.json) : sans signature,
+#    un Mac Apple Silicon refuse d'ouvrir l'app (« Silkloop est endommagé »). Aucun certificat Apple nécessaire.
+#  - Mac : contrôles automatiques après fabrication (architectures, signature, textes d'autorisation micro / caméra).
+#  - Les deux plateformes : la version du tag doit correspondre à package.json (évite une mise à jour Windows en boucle).
+#  - Notes de version : procédure d'ouverture à jour pour macOS 15 (le clic droit › Ouvrir n'existe plus).
 name: Installateurs Silkloop
 
 on:
@@ -29,15 +36,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Version du tag = version de package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          expected="${GITHUB_REF_NAME#v}"
+          actual="$(node -p "require('./package.json').version")"
+          if [ "$expected" != "$actual" ]; then echo "Tag $GITHUB_REF_NAME mais package.json = $actual"; exit 1; fi
       - run: npm ci
       - run: npm run ${{ matrix.script }} -- --publish never
         env:
+          # Pas de recherche de certificat : Windows non signé, Mac signé ad hoc (identity "-").
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Contrôles du Mac (universel, signature, autorisations)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app="$(find dist -maxdepth 2 -name 'Silkloop.app' -type d | head -1)"
+          echo "Application : $app"
+          lipo -archs "$app/Contents/MacOS/Silkloop" | tee /dev/stderr | grep -q 'x86_64 arm64'
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E 'Signature=adhoc|Identifier='
+          plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist"
+          plutil -extract NSCameraUsageDescription raw "$app/Contents/Info.plist"
+          plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+          test -f "$app/Contents/Resources/app.asar"
+          test -f dist/Silkloop.dmg
+          hdiutil verify dist/Silkloop.dmg
       - uses: softprops/action-gh-release@v2
         with:
           files: ${{ matrix.files }}
           name: Silkloop ${{ github.ref_name }}
           body: |
             Application Silkloop pour ordinateur.
-            - Windows : téléchargez `Silkloop-Setup.exe`, puis double-cliquez. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires », puis « Exécuter quand même ».
-            - Mac (Intel et Apple Silicon) : téléchargez `Silkloop.dmg`, glissez Silkloop dans Applications. Au premier lancement : clic droit sur Silkloop › Ouvrir (ou Réglages système › Confidentialité et sécurité › « Ouvrir quand même »).
+
+            **Windows** : téléchargez `Silkloop-Setup.exe`, puis double-cliquez. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires », puis « Exécuter quand même ». Les versions suivantes s'installent toutes seules.
+
+            **Mac** (Intel et Apple Silicon, macOS 12 ou plus récent) : téléchargez `Silkloop.dmg`, ouvrez-le et glissez Silkloop dans Applications.
+            Au premier lancement, macOS indique qu'il ne peut pas vérifier le développeur : cliquez sur « Terminé », ouvrez Réglages Système › Confidentialité et sécurité, puis « Ouvrir quand même » en bas de la page (sur macOS 14 et plus ancien, un clic droit sur Silkloop › Ouvrir suffit).
+            Quand une nouvelle version est publiée, Silkloop vous prévient et ouvre ce téléchargement : glissez la nouvelle version dans Applications pour remplacer l'ancienne. Votre connexion est conservée.

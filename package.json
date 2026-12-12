@@ -1,7 +1,7 @@
 {
   "name": "silkloop-desktop",
   "productName": "Silkloop",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Silkloop pour ordinateur",
   "author": "Silkloop",
   "private": true,
@@ -9,17 +9,21 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac dmg"
+    "dist:mac": "electron-builder --mac dmg --universal"
   },
   "build": {
     "appId": "app.silkloop.desktop",
     "productName": "Silkloop",
+    "copyright": "© Silkloop",
     "files": [
       "main.js",
       "preload.js",
       "splash.html",
+      "update.html",
       "offline.html",
-      "build/icon.png"
+      "build/icon.png",
+      "build/trayTemplate.png",
+      "build/trayTemplate@2x.png"
     ],
     "directories": {
       "output": "dist"
@@ -38,10 +42,61 @@
       "deleteAppDataOnUninstall": false
     },
     "mac": {
-      "target": "dmg",
-      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.icns",
       "category": "public.app-category.business",
-      "artifactName": "Silkloop.${ext}"
+      "artifactName": "Silkloop.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "darkModeSupport": true,
+      "minimumSystemVersion": "12.0",
+      "extendInfo": {
+        "CFBundleDevelopmentRegion": "fr",
+        "CFBundleLocalizations": [
+          "fr",
+          "en"
+        ],
+        "NSMicrophoneUsageDescription": "Silkloop utilise le micro pour enregistrer vos messages vocaux dans Connect.",
+        "NSCameraUsageDescription": "Silkloop utilise la caméra pour scanner le QR code de pointage.",
+        "NSHumanReadableCopyright": "© Silkloop",
+        "LSApplicationCategoryType": "public.app-category.business"
+      }
+    },
+    "dmg": {
+      "title": "Silkloop",
+      "background": "build/background.png",
+      "icon": "build/icon.icns",
+      "iconSize": 96,
+      "iconTextSize": 13,
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 140,
+          "y": 196,
+          "type": "file"
+        },
+        {
+          "x": 400,
+          "y": 196,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "format": "ULFO",
+      "writeUpdateInfo": false
     },
     "publish": [
       {
