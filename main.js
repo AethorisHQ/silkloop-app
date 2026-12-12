@@ -1,6 +1,6 @@
 // Silkloop pour ordinateur : fenêtre native qui ouvre l'application en ligne.
 // Aucune donnée n'est stockée par cette coquille, hormis la session de connexion (cookies) et la taille de la fenêtre.
-const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session } = require('electron')
+const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, net } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -29,6 +29,32 @@ const STATE = () => path.join(app.getPath('userData'), 'fenetre.json')
 let win = null
 let tray = null
 let quitting = false
+
+// Filet de sécurité des mises à jour du logiciel : la coquille compare la version en ligne (/version.json) à celle
+// chargée dans la fenêtre. Fenêtre cachée (zone de notification) ou réduite : rechargement direct, personne n'est en
+// train de saisir. Fenêtre visible : la page s'en charge elle-même (message « Silkloop vient d'être mis à jour »).
+let loadedBuild = ''
+let staleSince = 0
+async function onlineBuild() {
+  try {
+    const response = await net.fetch(ORIGIN + '/version.json?t=' + Date.now(), { cache: 'no-store' })
+    return response.ok ? String((await response.json()).build || '') : ''
+  } catch { return '' }
+}
+async function checkBuild() {
+  if (!win || win.isDestroyed() || !win.webContents.getURL().startsWith(ORIGIN)) return
+  const latest = await onlineBuild()
+  if (!latest || !loadedBuild || latest === loadedBuild) { staleSince = 0; return }
+  if (!win.isVisible() || win.isMinimized()) { win.webContents.reload(); return }
+  // Fenêtre visible : la page se met normalement à jour seule en moins de 20 s. Si elle ne l'a pas fait après
+  // 2 minutes (page trop ancienne), la coquille recharge, mais jamais pendant une saisie.
+  if (!staleSince) { staleSince = Date.now(); return }
+  if (Date.now() - staleSince < 2 * 60 * 1000) return
+  const typing = await win.webContents.executeJavaScript(`(() => { const e = document.activeElement; if (!e) return false;
+    if (e.isContentEditable || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT') return true;
+    return e.tagName === 'INPUT' && !['button','submit','reset','checkbox','radio','file','range','color'].includes(e.type) })()`).catch(() => true)
+  if (!typing) win.webContents.reload()
+}
 
 const inside = (url) => {
   try { const u = new URL(url); return u.protocol === 'https:' && INSIDE.some((h) => u.host === h || u.host.endsWith('.' + h)) }
@@ -67,6 +93,18 @@ function createWindow() {
     if (isMain && code !== -3 && !url.startsWith('file:')) win.loadFile(path.join(__dirname, 'offline.html'))
   })
   win.webContents.on('page-title-updated', (event) => { event.preventDefault(); win.setTitle('Silkloop') })
+  // Version chargée : relevée à chaque chargement complet de page.
+  win.webContents.on('did-finish-load', async () => { if (win.webContents.getURL().startsWith(ORIGIN)) { staleSince = 0; loadedBuild = await onlineBuild() } })
+  // Recharger : F5 ou Ctrl+R (Cmd+R sur Mac) ; Ctrl+Maj+R recharge sans aucun cache.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return
+    const key = input.key.toLowerCase()
+    const command = input.control || input.meta
+    if (key === 'f5' || (command && key === 'r')) {
+      event.preventDefault()
+      if (input.shift) win.webContents.reloadIgnoringCache(); else win.webContents.reload()
+    }
+  })
 
   // Fermer la fenêtre la garde dans la zone de notification (comme Discord) ; « Quitter » ferme vraiment.
   win.on('close', (event) => {
@@ -76,7 +114,12 @@ function createWindow() {
   win.loadURL(HOME)
 }
 
-function show() { if (!win) createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus() }
+function show() {
+  if (!win) createWindow()
+  if (win.isMinimized()) win.restore()
+  win.show(); win.focus()
+  void checkBuild() // au retour sur la fenêtre, la page vérifie aussi de son côté
+}
 
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }))
@@ -86,6 +129,7 @@ function createTray() {
     { label: 'Tableau de bord', click: () => { show(); win.loadURL(ORIGIN + '/tableau-de-bord') } },
     { label: 'Connect', click: () => { show(); win.loadURL(ORIGIN + '/connect') } },
     { label: 'Pointage', click: () => { show(); win.loadURL(ORIGIN + '/pointage') } },
+    { label: 'Recharger Silkloop', click: () => { show(); win.webContents.reloadIgnoringCache() } },
     { type: 'separator' },
     { label: 'Lancer au démarrage de l’ordinateur', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
@@ -111,6 +155,7 @@ else {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]) : null)
     createWindow()
     createTray()
+    setInterval(() => { void checkBuild() }, 60 * 1000).unref()
   })
   app.on('before-quit', () => { quitting = true })
   app.on('activate', show)
