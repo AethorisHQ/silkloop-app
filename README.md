@@ -3,8 +3,8 @@
 Application de bureau de **Silkloop**, le logiciel de gestion d'entreprise tout-en-un : https://silkloop.vercel.app
 
 ## Télécharger
-- **Windows** : [Silkloop-Setup.exe](https://github.com/GalaxiaC2S4/silkloop-app/releases/latest/download/Silkloop-Setup.exe)
-- **Mac** (Intel et Apple Silicon) : [Silkloop.dmg](https://github.com/GalaxiaC2S4/silkloop-app/releases/latest/download/Silkloop.dmg)
+- **Windows** : [Silkloop-Setup.exe](https://github.com/AethorisHQ/silkloop-app/releases/latest/download/Silkloop-Setup.exe)
+- **Mac** (Intel et Apple Silicon) : [Silkloop.dmg](https://github.com/AethorisHQ/silkloop-app/releases/latest/download/Silkloop.dmg)
 - **iPhone, iPad, Android** : ouvrez https://silkloop.vercel.app/installer et ajoutez Silkloop à l'écran d'accueil.
 
 Les installateurs ne sont pas encore signés : Windows peut afficher « Windows a protégé votre ordinateur » (cliquez sur « Informations complémentaires » › « Exécuter quand même ») et macOS demande, au premier lancement, un clic droit › Ouvrir.

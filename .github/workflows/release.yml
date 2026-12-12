@@ -1,4 +1,4 @@
-# Proposition pour .github/workflows/release.yml du dépôt public GalaxiaC2S4/silkloop-app (à recopier par le CTO).
+# Proposition pour .github/workflows/release.yml du dépôt public AethorisHQ/silkloop-app (à recopier par le CTO).
 # Changements par rapport à la version 1.4.0 :
 #  - Mac : DMG universel (Intel + Apple Silicon), signé « ad hoc » (identity "-" dans package.json) : sans signature,
 #    un Mac Apple Silicon refuse d'ouvrir l'app (« Silkloop est endommagé »). Aucun certificat Apple nécessaire.

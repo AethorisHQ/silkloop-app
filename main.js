@@ -17,8 +17,8 @@ const INSIDE = [new URL(ORIGIN).host, 'zpnxkccedolctvhefqzp.supabase.co', 'accou
 const ICON = path.join(__dirname, 'build', 'icon.png')
 const STATE = () => path.join(app.getPath('userData'), 'fenetre.json')
 // Dépôt public des installateurs : page de téléchargement et dernière version publiée.
-const RELEASES = 'https://github.com/GalaxiaC2S4/silkloop-app/releases/latest'
-const RELEASES_API = 'https://api.github.com/repos/GalaxiaC2S4/silkloop-app/releases/latest'
+const RELEASES = 'https://github.com/AethorisHQ/silkloop-app/releases/latest'
+const RELEASES_API = 'https://api.github.com/repos/AethorisHQ/silkloop-app/releases/latest'
 // Lancement discret au démarrage de Windows : la fenêtre reste dans la zone de notification.
 const AT_LOGIN = '--au-demarrage'
 

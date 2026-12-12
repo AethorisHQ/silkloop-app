@@ -101,7 +101,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "GalaxiaC2S4",
+        "owner": "AethorisHQ",
         "repo": "silkloop-app",
         "releaseType": "release"
       }
