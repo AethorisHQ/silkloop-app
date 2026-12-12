@@ -4,8 +4,23 @@ const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session } = require(
 const fs = require('node:fs')
 const path = require('node:path')
 
+// Mises à jour de la coquille (Windows) : vérifiées au lancement puis toutes les 4 h, téléchargées en arrière-plan
+// et installées à la fermeture. Le contenu (le logiciel lui-même) vient du site : il est toujours à jour.
+function startUpdates () {
+  if (!app.isPackaged || process.platform !== 'win32') return
+  try {
+    const { autoUpdater } = require('electron-updater')
+    autoUpdater.autoInstallOnAppQuit = true
+    autoUpdater.on('error', () => {})
+    const check = () => autoUpdater.checkForUpdatesAndNotify().catch(() => {})
+    check()
+    setInterval(check, 4 * 60 * 60 * 1000).unref()
+  } catch { /* module absent : pas de mise à jour automatique */ }
+}
+
 const ORIGIN = process.env.SILKLOOP_DESKTOP_ORIGIN || 'https://silkloop.vercel.app'
-const HOME = ORIGIN + '/compte'
+// Ouverture directe : déjà connecté et une seule entreprise → tableau de bord.
+const HOME = ORIGIN + '/compte?apres=connexion'
 // Domaines autorisés dans la fenêtre : Silkloop, l'authentification Supabase et la connexion Google / paiement Stripe.
 const INSIDE = [new URL(ORIGIN).host, 'zpnxkccedolctvhefqzp.supabase.co', 'accounts.google.com', 'checkout.stripe.com', 'billing.stripe.com']
 const ICON = path.join(__dirname, 'build', 'icon.png')
@@ -85,6 +100,7 @@ else {
   app.on('second-instance', show)
   app.setAppUserModelId('app.silkloop.desktop')
   app.whenReady().then(() => {
+    startUpdates()
     // Agent utilisateur sans « Electron » : la connexion Google refuse les navigateurs intégrés reconnus comme tels.
     const ua = session.defaultSession.getUserAgent().replace(/\sElectron\/\S+/, '').replace(/\ssilkloop\/\S+/i, '')
     session.defaultSession.setUserAgent(ua)

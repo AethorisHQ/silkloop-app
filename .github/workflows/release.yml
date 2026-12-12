@@ -16,7 +16,10 @@ jobs:
         include:
           - os: windows-latest
             script: dist:win
-            files: dist/Silkloop-Setup.exe
+            files: |
+              dist/Silkloop-Setup.exe
+              dist/Silkloop-Setup.exe.blockmap
+              dist/latest.yml
           - os: macos-latest
             script: dist:mac
             files: dist/Silkloop.dmg
