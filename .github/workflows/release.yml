@@ -1,0 +1,40 @@
+name: Installateurs Silkloop
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+            files: dist/Silkloop-Setup.exe
+          - os: macos-latest
+            script: dist:mac
+            files: dist/Silkloop.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run ${{ matrix.script }} -- --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.files }}
+          name: Silkloop ${{ github.ref_name }}
+          body: |
+            Application Silkloop pour ordinateur.
+            - Windows : téléchargez `Silkloop-Setup.exe`, puis double-cliquez. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires », puis « Exécuter quand même ».
+            - Mac (Intel et Apple Silicon) : téléchargez `Silkloop.dmg`, glissez Silkloop dans Applications. Au premier lancement : clic droit sur Silkloop › Ouvrir (ou Réglages système › Confidentialité et sécurité › « Ouvrir quand même »).

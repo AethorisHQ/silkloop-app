@@ -1,0 +1,61 @@
+{
+  "name": "silkloop-desktop",
+  "productName": "Silkloop",
+  "version": "1.0.0",
+  "description": "Silkloop pour ordinateur",
+  "author": "Silkloop",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --mac dmg"
+  },
+  "build": {
+    "appId": "app.silkloop.desktop",
+    "productName": "Silkloop",
+    "files": [
+      "main.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "artifactName": "Silkloop-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Silkloop",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": {
+        "target": "dmg",
+        "arch": [
+          "universal"
+        ]
+      },
+      "icon": "build/icon.png",
+      "category": "public.app-category.business",
+      "artifactName": "Silkloop.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "electron-winstaller": false
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GalaxiaC2S4/silkloop-app.git"
+  }
+}
