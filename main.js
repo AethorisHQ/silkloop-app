@@ -1,6 +1,6 @@
 // Silkloop pour ordinateur : fenêtre native qui ouvre l'application en ligne.
 // Aucune donnée n'est stockée par cette coquille, hormis la session de connexion (cookies) et la taille de la fenêtre.
-const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, net } = require('electron')
+const { app, BrowserWindow, Menu, Tray, Notification, shell, nativeImage, session, net, ipcMain } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -74,9 +74,10 @@ function createWindow() {
   win = new BrowserWindow({
     ...state, minWidth: 380, minHeight: 560, show: false, title: 'Silkloop', icon: ICON,
     backgroundColor: '#08080a', autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, preload: path.join(__dirname, 'preload.js') },
   })
   if (state.maximized) win.maximize()
+  // Écran de démarrage local, affiché aussitôt ; il reste visible jusqu'à ce que Silkloop soit prêt à s'afficher.
   win.once('ready-to-show', () => win.show())
 
   // Liens externes : navigateur par défaut ; jamais de nouvelle fenêtre Electron.
@@ -111,7 +112,7 @@ function createWindow() {
     saveState()
     if (!quitting && tray) { event.preventDefault(); win.hide() }
   })
-  win.loadURL(HOME)
+  win.loadFile(path.join(__dirname, 'splash.html')).finally(() => { if (win && !win.isDestroyed()) win.loadURL(HOME) })
 }
 
 function show() {
@@ -119,6 +120,96 @@ function show() {
   if (win.isMinimized()) win.restore()
   win.show(); win.focus()
   void checkBuild() // au retour sur la fenêtre, la page vérifie aussi de son côté
+}
+
+// Pastille des messages non lus : point rouge chiffré sur l'icône de la barre des tâches (Windows), badge (Mac).
+let unread = 0
+function badge(count) {
+  const size = 32, scale = 1, data = Buffer.alloc(size * size * 4)
+  const center = size / 2 - 0.5, radius = size / 2 - 1
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const d = Math.hypot(x - center, y - center), a = Math.max(0, Math.min(1, radius - d + 0.5))
+    const i = (y * size + x) * 4
+    data[i] = 48 * a; data[i + 1] = 59 * a; data[i + 2] = 229 * a; data[i + 3] = 255 * a // BGRA prémultiplié : rouge
+  }
+  // Chiffre (1 à 9, « + » au-delà) dessiné en blanc, police 5×7 agrandie ×3.
+  const glyphs = { 1: ['00100','01100','00100','00100','00100','00100','01110'], 2: ['01110','10001','00001','00010','00100','01000','11111'],
+    3: ['11110','00001','00001','01110','00001','00001','11110'], 4: ['00010','00110','01010','10010','11111','00010','00010'],
+    5: ['11111','10000','11110','00001','00001','10001','01110'], 6: ['00110','01000','10000','11110','10001','10001','01110'],
+    7: ['11111','00001','00010','00100','01000','01000','01000'], 8: ['01110','10001','10001','01110','10001','10001','01110'],
+    9: ['01110','10001','10001','01111','00001','00010','01100'], '+': ['00000','00100','00100','11111','00100','00100','00000'] }
+  const glyph = glyphs[count > 9 ? '+' : count], px = 3, left = Math.round((size - 5 * px) / 2), top = Math.round((size - 7 * px) / 2)
+  glyph.forEach((row, gy) => [...row].forEach((on, gx) => {
+    if (on !== '1') return
+    for (let dy = 0; dy < px; dy++) for (let dx = 0; dx < px; dx++) {
+      const i = ((top + gy * px + dy) * size + left + gx * px + dx) * 4
+      data[i] = data[i + 1] = data[i + 2] = data[i + 3] = 255
+    }
+  }))
+  return nativeImage.createFromBitmap(data, { width: size, height: size, scaleFactor: scale })
+}
+function setUnread(count) {
+  count = Math.max(0, Math.min(999, Math.floor(count)))
+  if (count === unread) return
+  unread = count
+  if (process.platform === 'win32' && win && !win.isDestroyed()) win.setOverlayIcon(count ? badge(count) : null, count ? count + ' message(s) non lu(s)' : '')
+  else app.setBadgeCount(count)
+  if (tray) tray.setToolTip(count ? 'Silkloop — ' + count + ' message' + (count > 1 ? 's' : '') + ' non lu' + (count > 1 ? 's' : '') : 'Silkloop')
+}
+// Appels du site : acceptés seulement depuis une page Silkloop chargée dans la fenêtre principale.
+const fromSilkloop = (event) => win && event.sender === win.webContents && String(event.senderFrame?.url || '').startsWith(ORIGIN + '/')
+function listen() {
+  ipcMain.on('silkloop:unread', (event, count) => { if (fromSilkloop(event)) setUnread(Number(count) || 0) })
+  ipcMain.on('silkloop:notify', (event, message) => {
+    if (!fromSilkloop(event) || !Notification.isSupported() || (win.isVisible() && !win.isMinimized() && win.isFocused())) return
+    const title = String(message?.title || 'Silkloop').slice(0, 80)
+    const body = String(message?.body || '').slice(0, 200)
+    const target = String(message?.path || '')
+    const notification = new Notification({ title, body, icon: ICON, silent: false })
+    notification.on('click', () => { show(); if (target.startsWith('/') && !target.startsWith('//')) win.loadURL(ORIGIN + target) })
+    notification.show()
+    win.flashFrame(true)
+  })
+}
+
+// Menu natif (barre masquée, Alt l'affiche) : navigation, édition, zoom, plein écran.
+function appMenu() {
+  const go = (route) => () => { show(); win.loadURL(ORIGIN + route) }
+  const mac = process.platform === 'darwin'
+  return Menu.buildFromTemplate([
+    ...(mac ? [{ role: 'appMenu' }] : []),
+    { label: 'Silkloop', submenu: [
+      { label: 'Tableau de bord', accelerator: 'CmdOrCtrl+1', click: go('/tableau-de-bord') },
+      { label: 'Connect', accelerator: 'CmdOrCtrl+2', click: go('/connect') },
+      { label: 'Planning', accelerator: 'CmdOrCtrl+3', click: go('/planning') },
+      { label: 'Pointage', accelerator: 'CmdOrCtrl+4', click: go('/pointage') },
+      { label: 'Tâches', accelerator: 'CmdOrCtrl+5', click: go('/taches') },
+      { label: 'Paramètres', accelerator: 'CmdOrCtrl+,', click: go('/parametres') },
+      { type: 'separator' },
+      { label: 'Recharger', accelerator: 'F5', registerAccelerator: false, click: () => win.webContents.reload() },
+      { label: 'Recharger sans cache', accelerator: 'CmdOrCtrl+Shift+R', registerAccelerator: false, click: () => win.webContents.reloadIgnoringCache() },
+      { type: 'separator' },
+      { label: 'Fermer la fenêtre', accelerator: 'CmdOrCtrl+W', click: () => win.close() },
+      { label: 'Quitter Silkloop', accelerator: 'CmdOrCtrl+Q', click: () => { quitting = true; app.quit() } },
+    ] },
+    { label: 'Édition', submenu: [
+      { role: 'undo', label: 'Annuler' }, { role: 'redo', label: 'Rétablir' }, { type: 'separator' },
+      { role: 'cut', label: 'Couper' }, { role: 'copy', label: 'Copier' }, { role: 'paste', label: 'Coller' },
+      { role: 'selectAll', label: 'Tout sélectionner' },
+    ] },
+    { label: 'Affichage', submenu: [
+      { label: 'Précédent', accelerator: 'Alt+Left', click: () => win.webContents.navigationHistory.goBack() },
+      { label: 'Suivant', accelerator: 'Alt+Right', click: () => win.webContents.navigationHistory.goForward() },
+      { type: 'separator' },
+      { role: 'zoomIn', label: 'Zoom avant', accelerator: 'CmdOrCtrl+=' }, { role: 'zoomOut', label: 'Zoom arrière' },
+      { role: 'resetZoom', label: 'Taille réelle' }, { type: 'separator' },
+      { role: 'togglefullscreen', label: 'Plein écran', accelerator: 'F11' },
+    ] },
+    { label: 'Aide', submenu: [
+      { label: 'Assistance Silkloop', click: go('/assistance') },
+      { label: 'Version ' + app.getVersion(), enabled: false },
+    ] },
+  ])
 }
 
 function createTray() {
@@ -152,7 +243,8 @@ else {
     session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
       callback(inside(wc.getURL()) && ['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission))
     })
-    Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]) : null)
+    Menu.setApplicationMenu(appMenu())
+    listen()
     createWindow()
     createTray()
     setInterval(() => { void checkBuild() }, 60 * 1000).unref()
