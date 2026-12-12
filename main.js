@@ -73,6 +73,10 @@ function createWindow() {
   const state = readState()
   win = new BrowserWindow({
     ...state, minWidth: 380, minHeight: 560, show: false, title: 'Silkloop', icon: ICON,
+    // Barre de titre Silkloop dessinée par l'application (logo, entreprise, offre, compte) ; seuls les boutons
+    // Réduire / Agrandir / Fermer restent ceux du système, aux couleurs de Silkloop.
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 14, y: 13 } } : { titleBarOverlay: { color: '#0e0f12', symbolColor: '#d5d8df', height: 40 } }),
     backgroundColor: '#08080a', autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, preload: path.join(__dirname, 'preload.js') },
   })
@@ -234,7 +238,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', show)
   app.setAppUserModelId('app.silkloop.desktop')
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     startUpdates()
     // Agent utilisateur sans « Electron » : la connexion Google refuse les navigateurs intégrés reconnus comme tels.
     const ua = session.defaultSession.getUserAgent().replace(/\sElectron\/\S+/, '').replace(/\ssilkloop\/\S+/i, '')
@@ -244,6 +248,9 @@ else {
       callback(inside(wc.getURL()) && ['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission))
     })
     Menu.setApplicationMenu(appMenu())
+    // Signale au site qu'il s'affiche dans l'application (barre de titre Silkloop). Aucune donnée personnelle.
+    await session.defaultSession.cookies.set({ url: ORIGIN, name: 'silkloop_app', value: process.platform === 'darwin' ? 'mac' : 'windows',
+      expirationDate: Math.floor(Date.now() / 1000) + 10 * 365 * 24 * 3600, sameSite: 'lax', secure: ORIGIN.startsWith('https:') }).catch(() => {})
     listen()
     createWindow()
     createTray()
