@@ -2,7 +2,8 @@
 # Changements par rapport à la version 1.4.0 :
 #  - Mac : DMG universel (Intel + Apple Silicon), signé « ad hoc » (identity "-" dans package.json) : sans signature,
 #    un Mac Apple Silicon refuse d'ouvrir l'app (« Silkloop est endommagé »). Aucun certificat Apple nécessaire.
-#  - Mac : contrôles automatiques après fabrication (architectures, signature, textes d'autorisation micro / caméra).
+#  - Mac : contrôles automatiques après fabrication (architectures, signature, textes d'autorisation micro / caméra,
+#    version, macOS minimum, image disque valide).
 #  - Les deux plateformes : la version du tag doit correspondre à package.json (évite une mise à jour Windows en boucle).
 #  - Notes de version : procédure d'ouverture à jour pour macOS 15 (le clic droit › Ouvrir n'existe plus).
 name: Installateurs Silkloop
@@ -54,12 +55,17 @@ jobs:
         run: |
           app="$(find dist -maxdepth 2 -name 'Silkloop.app' -type d | head -1)"
           echo "Application : $app"
-          lipo -archs "$app/Contents/MacOS/Silkloop" | tee /dev/stderr | grep -q 'x86_64 arm64'
+          # Les deux architectures, quel que soit leur ordre dans le binaire universel.
+          archs="$(lipo -archs "$app/Contents/MacOS/Silkloop")"; echo "Architectures : $archs"
+          case " $archs " in *" x86_64 "*) ;; *) echo "x86_64 manquant"; exit 1 ;; esac
+          case " $archs " in *" arm64 "*) ;; *) echo "arm64 manquant"; exit 1 ;; esac
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | grep -E 'Signature=adhoc|Identifier='
           plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist"
           plutil -extract NSCameraUsageDescription raw "$app/Contents/Info.plist"
-          plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+          version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+          test "$version" = "$(node -p "require('./package.json').version")"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = "12.0"
           test -f "$app/Contents/Resources/app.asar"
           test -f dist/Silkloop.dmg
           hdiutil verify dist/Silkloop.dmg
@@ -74,4 +80,4 @@ jobs:
 
             **Mac** (Intel et Apple Silicon, macOS 12 ou plus récent) : téléchargez `Silkloop.dmg`, ouvrez-le et glissez Silkloop dans Applications.
             Au premier lancement, macOS indique qu'il ne peut pas vérifier le développeur : cliquez sur « Terminé », ouvrez Réglages Système › Confidentialité et sécurité, puis « Ouvrir quand même » en bas de la page (sur macOS 14 et plus ancien, un clic droit sur Silkloop › Ouvrir suffit).
-            Quand une nouvelle version est publiée, Silkloop vous prévient et ouvre ce téléchargement : glissez la nouvelle version dans Applications pour remplacer l'ancienne. Votre connexion est conservée.
+            Quand une nouvelle version est publiée, Silkloop la télécharge lui-même et l'ouvre dans le Finder (avec la version 1.5.0, le téléchargement s'ouvre dans votre navigateur) : quittez Silkloop, glissez la nouvelle version dans Applications, choisissez « Remplacer », puis rouvrez Silkloop. Votre connexion est conservée.

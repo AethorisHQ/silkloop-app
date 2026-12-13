@@ -13,11 +13,15 @@
   h1{margin:4px 0 0;font-size:21px;color:var(--title);font-weight:750}
   p{margin:0;line-height:1.5}
   small{opacity:.75}
-  button{appearance:none;border:0;border-radius:999px;background:var(--button);color:var(--button-text);font:700 14px inherit;font-family:inherit;padding:11px 22px;cursor:pointer;min-width:220px}
+  button{appearance:none;border:0;border-radius:999px;background:var(--button);color:var(--button-text);font:inherit;font-size:14px;font-weight:700;padding:11px 22px;cursor:pointer;min-width:220px}
   button:focus-visible{outline:2px solid #4ea8ff;outline-offset:3px}
   button[disabled]{opacity:.55;cursor:default}
+  button.link{background:none;color:var(--title);min-width:0;padding:6px 10px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
   .bar{width:240px;height:5px;border-radius:5px;background:var(--track);overflow:hidden}
   .bar span{display:block;height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#8d939e,#e6e8ec);transition:width .3s ease}
+  .ghost{background:none;color:var(--title);border:1px solid var(--line);min-width:0;padding:8px 16px;font-weight:650}
+  ol{margin:0;padding:0 0 0 1.3em;text-align:left;line-height:1.5;display:grid;gap:6px}
+  ol strong{color:var(--title)}
   [hidden]{display:none!important}
   @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion: reduce){main{animation:none}.bar span{transition:none}}
@@ -29,7 +33,14 @@
   <p id="detail">Une nouvelle version de Silkloop est disponible. Elle est nécessaire pour continuer à utiliser l’application.</p>
   <div class="bar" id="bar" hidden role="progressbar" aria-label="Téléchargement de la mise à jour" aria-valuemin="0" aria-valuemax="100"><span id="fill"></span></div>
   <p id="status" role="status" aria-live="polite"></p>
+  <ol id="steps" hidden>
+    <li><strong>Quittez Silkloop</strong> avec le bouton ci-dessous.</li>
+    <li>Dans la fenêtre du Finder qui vient de s’ouvrir, <strong>glissez Silkloop sur le dossier Applications</strong>, puis choisissez « Remplacer ».</li>
+    <li><strong>Rouvrez Silkloop</strong> depuis Applications ou le Launchpad.</li>
+  </ol>
   <button id="go" autofocus>Mettre à jour maintenant</button>
+  <button id="alt" class="ghost" hidden></button>
+  <button id="manual" class="link" hidden>Télécharger l’installateur dans le navigateur</button>
   <small id="note">Vos données et votre connexion sont conservées.</small>
 </main>
 <script>
@@ -38,33 +49,85 @@
   const params = new URLSearchParams(location.search)
   const version = params.get('version') || ''
   const mac = params.get('mac') === '1'
-  if (version) $('detail').textContent = 'Silkloop ' + version + ' est disponible (vous avez la version ' + (params.get('actuelle') || '?') + '). Cette mise à jour est nécessaire pour continuer à utiliser l’application.'
-  if (mac) {
-    $('go').textContent = 'Télécharger la nouvelle version'
-    $('note').textContent = 'Ouvrez le fichier téléchargé, glissez Silkloop dans Applications pour remplacer l’ancienne version, puis relancez Silkloop. Vos données et votre connexion sont conservées.'
+  // Langue de Silkloop (transmise par la coquille) : français par défaut, anglais si choisi.
+  const en = params.get('lang') === 'en'
+  const T = (fr, english) => en ? english : fr
+  if (en) {
+    document.documentElement.lang = 'en'
+    document.title = 'Silkloop update'
+    $('title').textContent = 'Update Silkloop to continue'
+    $('detail').textContent = 'A new version of Silkloop is available. It is required to keep using the app.'
+    $('bar').setAttribute('aria-label', 'Downloading the update')
+    $('go').textContent = 'Update now'
+    $('manual').textContent = 'Download the installer in your browser'
+    $('note').textContent = 'Your data and sign-in are kept.'
+    $('steps').innerHTML = '<li><strong>Quit Silkloop</strong> with the button below.</li><li>In the Finder window that just opened, <strong>drag Silkloop onto the Applications folder</strong>, then choose “Replace”.</li><li><strong>Reopen Silkloop</strong> from Applications or Launchpad.</li>'
   }
-  $('go').addEventListener('click', () => {
+  if (version) $('detail').textContent = T('Silkloop ' + version + ' est disponible (vous avez la version ' + (params.get('actuelle') || '?') + '). Cette mise à jour est nécessaire pour continuer à utiliser l’application.',
+    'Silkloop ' + version + ' is available (you have version ' + (params.get('actuelle') || '?') + '). This update is required to keep using the app.')
+  // Mac : 'download' (téléchargement), puis 'ready' (DMG ouvert dans le Finder : quitter puis remplacer).
+  let macStep = 'download'
+  if (mac) {
+    $('go').textContent = T('Télécharger la mise à jour', 'Download the update')
+    $('note').textContent = T('Le téléchargement prend une à deux minutes. Vos données et votre connexion sont conservées.', 'The download takes one to two minutes. Your data and sign-in are kept.')
+  }
+  let failed = false
+  const start = () => {
     if (!api) return
-    if (mac) { api.start(); $('status').textContent = 'Téléchargement ouvert dans votre navigateur.'; return }
+    if (mac && macStep === 'ready') { api.action('quit'); return }
+    failed = false
     $('go').disabled = true
-    $('go').textContent = 'Mise à jour en cours…'
+    $('go').textContent = T('Mise à jour en cours…', 'Updating…')
     $('bar').hidden = false
-    $('status').textContent = 'Téléchargement de la mise à jour…'
+    $('alt').hidden = true
+    $('status').textContent = T('Téléchargement de la mise à jour…', 'Downloading the update…')
     api.start()
+  }
+  $('go').addEventListener('click', start)
+  $('manual').addEventListener('click', () => {
+    api?.manual()
+    $('status').textContent = T('Installateur ouvert dans votre navigateur : lancez Silkloop-Setup.exe une fois téléchargé. Vos données et votre connexion sont conservées.', 'Installer opened in your browser: run Silkloop-Setup.exe once downloaded. Your data and sign-in are kept.')
   })
+  $('alt').addEventListener('click', () => {
+    if (!api) return
+    if (macStep === 'ready') { api.start(); return }
+    api.action('browser')
+    $('status').textContent = T('Téléchargement ouvert dans votre navigateur : ouvrez Silkloop.dmg une fois terminé.', 'Download opened in your browser: open Silkloop.dmg once finished.')
+  })
+  // Connexion revenue après un échec : la mise à jour reprend toute seule.
+  window.addEventListener('online', () => { if (failed) start() })
   api?.onState((state) => {
     if (state.percent != null) {
       const value = Math.max(0, Math.min(100, Math.round(state.percent)))
       $('fill').style.width = value + '%'
       $('bar').setAttribute('aria-valuenow', String(value))
-      $('status').textContent = 'Téléchargement de la mise à jour… ' + value + ' %'
+      $('status').textContent = T('Téléchargement de la mise à jour… ' + value + ' %', 'Downloading the update… ' + value + '%')
     }
-    if (state.ready) { $('fill').style.width = '100%'; $('status').textContent = 'Installation… Silkloop va redémarrer.' }
-    if (state.error) {
-      $('go').disabled = false
-      $('go').textContent = 'Réessayer'
+    if (state.ready) { $('fill').style.width = '100%'; $('status').textContent = T('Installation… Silkloop va redémarrer.', 'Installing… Silkloop will restart.') }
+    if (state.macReady) {
+      macStep = 'ready'
       $('bar').hidden = true
-      $('status').textContent = 'La mise à jour n’a pas pu être téléchargée. Vérifiez votre connexion Internet, puis réessayez.'
+      $('title').textContent = T('Presque terminé', 'Almost done')
+      $('detail').textContent = T('La nouvelle version de Silkloop est téléchargée et ouverte dans le Finder.', 'The new version of Silkloop is downloaded and open in the Finder.')
+      $('steps').hidden = false
+      $('status').textContent = ''
+      $('go').disabled = false
+      $('go').textContent = T('Quitter Silkloop', 'Quit Silkloop')
+      $('go').focus()
+      $('alt').textContent = T('Rouvrir la fenêtre de mise à jour', 'Reopen the update window')
+      $('alt').hidden = false
+      $('note').textContent = T('Si macOS indique qu’il ne peut pas vérifier le développeur, ouvrez Réglages Système › Confidentialité et sécurité, puis cliquez sur « Ouvrir quand même ».', 'If macOS says it cannot verify the developer, open System Settings › Privacy & Security, then click “Open Anyway”.')
+    }
+    if (state.error) {
+      failed = true
+      $('go').disabled = false
+      $('go').textContent = T('Réessayer', 'Try again')
+      $('bar').hidden = true
+      $('status').textContent = navigator.onLine
+        ? T('La mise à jour n’a pas pu être téléchargée. Réessayez, ou téléchargez la mise à jour dans votre navigateur.', 'The update could not be downloaded. Try again, or download the update in your browser.')
+        : T('Vous êtes hors ligne. La mise à jour reprendra toute seule dès le retour de la connexion.', 'You are offline. The update will resume automatically when the connection is back.')
+      // Après un échec (pare-feu d'entreprise, antivirus…) : solution de secours toujours visible.
+      if (mac) { $('alt').textContent = T('Télécharger avec le navigateur', 'Download with the browser'); $('alt').hidden = false } else $('manual').hidden = false
     }
   })
 </script>

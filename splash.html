@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><title>Silkloop</title>
 <meta name="color-scheme" content="dark light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
   /* Suit le mode clair / sombre du système (Windows et Mac). */
   :root{--bg:#08080a;--text:#c9cbd1;--title:#eef0f4;--track:rgba(255,255,255,.08);--bar:linear-gradient(180deg,#111216,#0a0a0c);--line:#ffffff14;--glow:rgba(180,190,210,.12)}
@@ -17,6 +17,17 @@
   @media (prefers-color-scheme: light){.bar::after{background:linear-gradient(90deg,#3a3d44,#8d939e)}}
   @keyframes go{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
   @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  /* Ouverture lente (réseau faible, serveur chargé) : message rassurant au bout de 10 s, au lieu d'un écran figé. */
+  .slow{margin:0;max-width:320px;text-align:center;line-height:1.5;font-size:13px;opacity:0;animation:show .4s ease-out 10s forwards}
+  @keyframes show{to{opacity:.85}}
   @media (prefers-reduced-motion: reduce){main{animation:none}.bar::after{animation-duration:2.4s}}
 </style></head>
-<body><div class="app-titlebar"></div><main><img src="build/icon.png" alt=""><h1>Silkloop</h1><div class="bar" role="progressbar" aria-label="Ouverture de Silkloop"></div></main></body></html>
+<body><div class="app-titlebar"></div><main><img src="build/icon.png" alt=""><h1>Silkloop</h1><div class="bar" role="progressbar" aria-label="Ouverture de Silkloop"></div>
+<p class="slow">L’ouverture prend plus de temps que d’habitude. Silkloop attend la réponse du serveur ; si la connexion Internet est coupée, une page vous le dira.</p></main>
+<script>
+  if (new URLSearchParams(location.search).get('lang') === 'en') {
+    document.documentElement.lang = 'en'
+    document.querySelector('.bar').setAttribute('aria-label', 'Opening Silkloop')
+    document.querySelector('.slow').textContent = 'Opening is taking longer than usual. Silkloop is waiting for the server; if your Internet connection is down, a page will tell you.'
+  }
+</script></body></html>

@@ -1,9 +1,9 @@
 {
   "name": "silkloop-desktop",
   "productName": "Silkloop",
-  "version": "1.5.0",
+  "version": "1.6.1",
   "description": "Silkloop pour ordinateur",
-  "author": "Silkloop",
+  "author": "Aethoris",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -14,7 +14,7 @@
   "build": {
     "appId": "app.silkloop.desktop",
     "productName": "Silkloop",
-    "copyright": "© Silkloop",
+    "copyright": "© Aethoris — éditeur de Silkloop",
     "files": [
       "main.js",
       "preload.js",
@@ -68,7 +68,7 @@
         ],
         "NSMicrophoneUsageDescription": "Silkloop utilise le micro pour enregistrer vos messages vocaux dans Connect.",
         "NSCameraUsageDescription": "Silkloop utilise la caméra pour scanner le QR code de pointage.",
-        "NSHumanReadableCopyright": "© Silkloop",
+        "NSHumanReadableCopyright": "© Aethoris — éditeur de Silkloop",
         "LSApplicationCategoryType": "public.app-category.business"
       }
     },

@@ -32,6 +32,10 @@ if (process.platform === 'darwin') {
 if (location.protocol === 'file:' && location.pathname.endsWith('/update.html')) {
   contextBridge.exposeInMainWorld('silkloopUpdate', {
     start: () => ipcRenderer.send('silkloop:update-start'),
+    // Mac : 'quit' (quitter pour remplacer l'application) ou 'browser' (télécharger avec le navigateur).
+    action: (name) => ipcRenderer.send('silkloop:update-action', String(name)),
+    // Téléchargement impossible : ouvrir l'installateur complet dans le navigateur.
+    manual: () => ipcRenderer.send('silkloop:update-manual'),
     onState: (callback) => { ipcRenderer.on('silkloop:update-state', (_event, state) => callback({ ...state })) },
   })
 }
